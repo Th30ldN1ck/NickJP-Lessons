@@ -1,0 +1,13 @@
+{
+  "name": "mainichi",
+  "private": true,
+  "type": "module",
+  "description": "A new Japanese lesson every day.",
+  "scripts": {
+    "start": "node scripts/serve.mjs",
+    "build:data": "node scripts/build.mjs"
+  },
+  "devDependencies": {
+    "kuromoji": "^0.1.2"
+  }
+}
