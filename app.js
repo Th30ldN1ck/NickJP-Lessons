@@ -1,7 +1,8 @@
 // Mainichi – a new Japanese lesson every day.
 // The lesson is picked from the date: lesson N = N-1 days after the learner's first visit (`start`).
-// Each lesson = 5 JLPT words (data/vocab-*.json, from JMdict + Tatoeba), one grammar point with a
-// dialogue (data/grammar.json, written for the app) and a quiz built from both.
+// Each lesson (~15 min) = a warm-up of recent words, 10 JLPT words (data/vocab-*.json), one grammar point
+// with a dialogue (data/grammar.json), practice (matching, listening, sentence building) and a quiz.
+// Lessons come five to a chapter; the Lessons tab opens any of them.
 // The interface and the translations come in English or Thai (`settings.lang`, `?lang=th`).
 // All progress lives in localStorage under `mainichi.*`.
 
@@ -9,7 +10,8 @@ const TRACKS = {
   beginner: { jlpt: 'N5', vocab: ['n5'], grammar: 'n5' },
   intermediate: { jlpt: 'N4–N3', vocab: ['n4', 'n3'], grammar: 'n4' },
 };
-const PER_LESSON = 5;
+const PER_LESSON = 10;
+const CHAPTER = 5;   // lessons per chapter
 const SPEAKERS = {
   sakura: { jp: 'さくら', en: 'Sakura', th: 'ซากุระ', color: '#c97b8b', pitch: 1.15 },
   ken: { jp: 'ケン', en: 'Ken', th: 'เคน', color: '#5b7fa6', pitch: 0.85 },
@@ -32,7 +34,7 @@ const POS_TH = {
 // ---------- interface text ----------
 const STR = {
   en: {
-    today: 'Today', history: 'History', saved: 'Saved', settings: 'Settings',
+    today: 'Today', lessons: 'Lessons', saved: 'Saved', settings: 'Settings',
     beginner: 'Beginner', intermediate: 'Intermediate',
     lesson: n => `Lesson ${n}`, reviewRound: n => `review round ${n}`,
     streak: n => n ? `<b>${n}</b> day streak` : 'Start a streak today', streakTitle: 'Days in a row with a finished lesson',
@@ -78,7 +80,7 @@ const STR = {
     restored: 'Backup restored', importFail: m => `Couldn’t import: ${m}`, noAudioToast: 'Audio isn’t supported in this browser',
     noVoiceToast: 'No Japanese voice installed. Audio may sound off', loadFail: 'The lesson data couldn’t be loaded. Run the app through a local server (see README) and reload.',
     enOnly: 'English only',
-    welcome: 'Welcome', welcomeSub: 'One short Japanese lesson every day: five words, a grammar point, a dialogue and a quick quiz.',
+    welcome: 'Welcome', welcomeSub: 'One Japanese lesson a day, about 15 minutes: ten words, a grammar point, a dialogue, practice games and a quiz.',
     pickLang: 'Learn in', pickLevel: 'Your level', beginnerInfo: 'New to Japanese (JLPT N5)', intermediateInfo: 'Know the basics (N4–N3)',
     begin: 'Start lesson 1',
     kana: 'Kana', kanaSub: 'Train hiragana and katakana in 60-second rounds. The ones you miss come up more often.',
@@ -88,10 +90,15 @@ const STR = {
     kScore: 'Score', kCombo: n => `${n} in a row`, kTypeHint: 'Type the romaji and press Enter', kTypePh: 'romaji', kSkip: 'Skip', kTapHear: 'Tap to hear again',
     kTime: 'Time!', kAcc: a => `${a}% correct`, kNewBest: 'New best!', kMissed: 'Practise these', kAgain: 'Play again', kChange: 'Change settings',
     kNone: 'Pick at least one set of characters', kPractice: 'Kana practice', kQuit: 'Stop',
+    chapter: n => `Chapter ${n}`, mins: n => `about ${n} min`, warmup: 'Warm-up', warmupTip: 'Words from your last lessons. Tap a card to check yourself.',
+    practice: 'Practice', pMatch: 'Match the pairs', pMatchDone: n => n ? `All matched · ${n} ${n === 1 ? 'slip' : 'slips'}` : 'All matched, no slips!',
+    pListen: 'Listen and pick the word', pBuild: 'Build the sentence', pBuildTip: 'Tap the words in order', pRetry: 'Try again', pAnswer: 'Answer', pAgain: 'Play again',
+    reviewLbl: 'Review', nextLesson: n => `Lesson ${n} →`, continueAt: n => `Continue: lesson ${n}`, todayLesson: n => `Today’s lesson: ${n}`,
+    lessonsSub: (d, n, b) => `${d} of ${n} lessons done · best streak ${b} ${b === 1 ? 'day' : 'days'}`,
     sKanji: 'Show kanji', sKanjiInfo: 'Off: lessons are written only in hiragana and katakana. Turn on when you start learning kanji (with furigana).',
   },
   th: {
-    today: 'วันนี้', history: 'ประวัติ', saved: 'บันทึกไว้', settings: 'ตั้งค่า',
+    today: 'วันนี้', lessons: 'บทเรียน', saved: 'บันทึกไว้', settings: 'ตั้งค่า',
     beginner: 'ระดับต้น', intermediate: 'ระดับกลาง',
     lesson: n => `บทที่ ${n}`, reviewRound: n => `ทบทวนรอบที่ ${n}`,
     streak: n => n ? `เรียนต่อเนื่อง <b>${n}</b> วัน` : 'เริ่มนับวันเรียนต่อเนื่องวันนี้เลย', streakTitle: 'จำนวนวันติดต่อกันที่เรียนจบบทเรียน',
@@ -137,7 +144,7 @@ const STR = {
     restored: 'กู้คืนข้อมูลแล้ว', importFail: m => `นำเข้าไม่สำเร็จ: ${m}`, noAudioToast: 'เบราว์เซอร์นี้ไม่รองรับเสียง',
     noVoiceToast: 'เครื่องนี้ไม่มีเสียงภาษาญี่ปุ่น เสียงอาจเพี้ยน', loadFail: 'โหลดบทเรียนไม่ได้ ลองเปิดผ่านเซิร์ฟเวอร์ (ดู README) แล้วโหลดใหม่',
     enOnly: 'มีแต่คำแปลภาษาอังกฤษ',
-    welcome: 'ยินดีต้อนรับ', welcomeSub: 'บทเรียนภาษาญี่ปุ่นสั้นๆ ทุกวัน: คำศัพท์ 5 คำ ไวยากรณ์ 1 เรื่อง บทสนทนา และแบบทดสอบสั้นๆ',
+    welcome: 'ยินดีต้อนรับ', welcomeSub: 'บทเรียนภาษาญี่ปุ่นวันละบท ประมาณ 15 นาที: คำศัพท์ 10 คำ ไวยากรณ์ บทสนทนา เกมฝึก และแบบทดสอบ',
     pickLang: 'เรียนเป็นภาษา', pickLevel: 'ระดับของคุณ', beginnerInfo: 'เพิ่งเริ่มเรียนภาษาญี่ปุ่น (JLPT N5)', intermediateInfo: 'รู้พื้นฐานแล้ว (N4–N3)',
     begin: 'เริ่มบทที่ 1',
     kana: 'คานะ', kanaSub: 'ฝึกฮิรางานะและคาตาคานะ รอบละ 60 วินาที ตัวที่ตอบผิดจะขึ้นบ่อยขึ้น',
@@ -147,6 +154,11 @@ const STR = {
     kScore: 'คะแนน', kCombo: n => `ถูกติดกัน ${n}`, kTypeHint: 'พิมพ์โรมาจิแล้วกด Enter', kTypePh: 'โรมาจิ', kSkip: 'ข้าม', kTapHear: 'แตะเพื่อฟังอีกครั้ง',
     kTime: 'หมดเวลา!', kAcc: a => `ถูก ${a}%`, kNewBest: 'สถิติใหม่!', kMissed: 'ตัวที่ควรฝึกเพิ่ม', kAgain: 'เล่นอีกครั้ง', kChange: 'เปลี่ยนการตั้งค่า',
     kNone: 'เลือกตัวอักษรอย่างน้อยหนึ่งชุด', kPractice: 'ฝึกคานะ', kQuit: 'หยุด',
+    chapter: n => `หน่วยที่ ${n}`, mins: n => `ประมาณ ${n} นาที`, warmup: 'ทบทวนก่อนเรียน', warmupTip: 'คำศัพท์จากบทก่อนๆ แตะการ์ดเพื่อเช็กความหมาย',
+    practice: 'ฝึกฝน', pMatch: 'จับคู่คำกับความหมาย', pMatchDone: n => n ? `จับคู่ครบแล้ว · ผิด ${n} ครั้ง` : 'จับคู่ครบแล้ว ไม่ผิดเลย!',
+    pListen: 'ฟังแล้วเลือกคำ', pBuild: 'เรียงประโยค', pBuildTip: 'แตะคำเรียงตามลำดับ', pRetry: 'ลองใหม่', pAnswer: 'เฉลย', pAgain: 'เล่นอีกครั้ง',
+    reviewLbl: 'ทบทวน', nextLesson: n => `บทที่ ${n} →`, continueAt: n => `เรียนต่อ: บทที่ ${n}`, todayLesson: n => `บทเรียนวันนี้: บทที่ ${n}`,
+    lessonsSub: (d, n, b) => `เรียนจบ ${d} จาก ${n} บท · ต่อเนื่องสูงสุด ${b} วัน`,
     sKanji: 'แสดงคันจิ', sKanjiInfo: 'ปิด: บทเรียนเขียนด้วยฮิรางานะและคาตาคานะเท่านั้น เปิดเมื่อเริ่มเรียนคันจิ (มีฟุริงานะกำกับ)',
   },
 };
@@ -162,6 +174,8 @@ let settings = { ...DEFAULTS, ...load('settings', {}) };
 let start = load('start', null);   // date of lesson 1
 let done = load('done', {});       // lesson date → { level, idx, at (day it was completed), score, total, hints }
 let saved = load('saved', {});     // card id → card (with SRS fields)
+// progress used to be keyed by date; it's now keyed by level:lesson
+for (const [k, v] of Object.entries(done)) if (/^\d{4}-/.test(k)) { const { level = 'beginner', idx, ...rest } = v; done[`${level}:${idx}`] ||= rest; delete done[k]; save('done', done); }
 let welcomed = load('welcomed', Object.keys(done).length > 0);
 let booted = false;
 
@@ -252,28 +266,45 @@ function getTrack(level) {
   return tracks[level] ||= (async () => {
     const t = TRACKS[level];
     const [grammar, ...lists] = await Promise.all([getJSON('data/grammar.json'), ...t.vocab.map(v => getJSON(`data/vocab-${v}.json`))]);
-    return { level, ...t, grammar: grammar.filter(g => g.level === t.grammar), words: lists.flatMap((l, i) => l.map(w => ({ ...w, lv: t.vocab[i] }))) };
+    const words = lists.flatMap((l, i) => l.map(w => ({ ...w, lv: t.vocab[i] })));
+    return { level, ...t, grammar: grammar.filter(g => g.level === t.grammar), words, nLessons: Math.ceil(words.length / PER_LESSON) };
   })();
 }
 
-function lessonFor(T, date) {
-  const idx = done[date]?.idx ?? diffDays(start, date);
+// Lessons are numbered per level; after the last one the words start over as review rounds.
+const doneKey = (level, idx) => `${level}:${idx}`;
+const recOf = L => done[doneKey(L.T.level, L.idx)];
+const todayIdx = () => diffDays(start, today());
+const wordsAt = (T, idx) => { const vi = idx % T.nLessons; return T.words.slice(vi * PER_LESSON, vi * PER_LESSON + PER_LESSON); };
+
+function lessonFor(T, idx) {
   if (idx < 0) return null;
-  const nV = Math.ceil(T.words.length / PER_LESSON);
-  const vi = idx % nV;
-  const words = T.words.slice(vi * PER_LESSON, vi * PER_LESSON + PER_LESSON);
-  const grammar = T.grammar[idx % T.grammar.length];
-  return {
-    date, idx, number: idx + 1, T, words, grammar,
-    vocabRound: Math.floor(idx / nV) + 1, grammarRound: Math.floor(idx / T.grammar.length) + 1,
-    quiz: makeQuiz(T, words, grammar, `${date}|${T.level}|${idx}`),
+  const L = {
+    idx, number: idx + 1, T, words: wordsAt(T, idx), grammar: T.grammar[idx % T.grammar.length],
+    chapter: Math.floor((idx % T.nLessons) / CHAPTER) + 1,
+    vocabRound: Math.floor(idx / T.nLessons) + 1, grammarRound: Math.floor(idx / T.grammar.length) + 1,
   };
+  L.review = reviewWords(T, idx);
+  L.quiz = makeQuiz(T, L, `${T.level}|${idx}`);
+  L.practice = makePractice(L, `p|${T.level}|${idx}`);
+  // rough minutes: reading words, grammar, dialogue, practice, quiz
+  L.minutes = Math.round((L.words.length * 25 + 180 + 100 + 240 + L.quiz.length * 12 + (L.review.length ? 60 : 0)) / 60);
+  return L;
 }
 
-// Same questions every time a given lesson is opened: the shuffle is seeded by date + level.
+// Five words from the last few lessons, for the warm-up and two quiz questions
+function reviewWords(T, idx) {
+  if (!idx) return [];
+  const pool = [];
+  for (let i = Math.max(0, idx - 5); i < idx; i++) pool.push(...wordsAt(T, i));
+  return shuffle(pool, seeded(`r|${T.level}|${idx}`)).slice(0, 5);
+}
+
+// Same questions every time a given lesson is opened: the shuffle is seeded by level + lesson.
 // Each question carries a hint: a clue line, and one wrong option (`cut`) that the hint crosses out.
-function makeQuiz(T, words, g, seed) {
+function makeQuiz(T, L, seed) {
   const rand = seeded(seed);
+  const g = L.grammar;
   const draw = (ok, n) => {
     const out = [], seen = new Set();
     for (let tries = 0; out.length < n && tries < 400; tries++) {
@@ -285,15 +316,15 @@ function makeQuiz(T, words, g, seed) {
   };
   const withCut = q => { const wrong = q.options.map((o, j) => o.ok ? -1 : j).filter(j => j >= 0); q.cut = wrong[Math.floor(rand() * wrong.length)]; return q; };
   const firstKana = w => [...(w.r || w.w)][0];
-  const qs = words.map((w, i) => {
-    let type = ['meaning', 'reading', 'word'][(i + Math.floor(rand() * 3)) % 3];
+  const question = (w, i, review) => {
+    let type = review ? 'meaning' : ['meaning', 'reading', 'word'][(i + Math.floor(rand() * 3)) % 3];
     if (type === 'reading' && !w.r) type = 'meaning';
     if (type === 'meaning') {
       const m = short(meanOf(w));
       const others = draw(o => short(meanOf(o)) !== m && short(meanOf(o)), 3);
       const x = exOf(w);
       return withCut({
-        type, prompt: tr('qMeaning'), big: esc(wordOf(w)),
+        type, review, prompt: tr('qMeaning'), big: esc(wordOf(w)),
         hint: esc(tr('hintPos', posOf(w))) + (x ? ` ${esc(tr('hintUsage'))} <span lang="ja">${esc(x[0])}</span>` : ''),
         options: shuffle([{ html: esc(m), ok: true }, ...others.map(o => ({ html: esc(short(meanOf(o))) }))], rand),
       });
@@ -319,13 +350,32 @@ function makeQuiz(T, words, g, seed) {
       type, prompt: tr('qWord', esc(m)), jp: true, hint: esc(tr('hintRead', posOf(w), firstKana(w))),
       options: shuffle([{ html: esc(wordOf(w)), ok: true }, ...others.map(o => ({ html: esc(wordOf(o)) }))], rand),
     });
-  });
+  };
+  const qs = L.words.map((w, i) => question(w, i, false));
   qs.push(withCut({
     type: 'grammar', prompt: tr('qBlank'), sentence: kanaOnly() ? g.quiz.qKana : g.quiz.q, en: G(g, 'quiz'), jp: true,
     hint: `${esc(tr('hintGrammar', '§', G(g, 'meaning'))).replace('§', `<span lang="ja">${patternOf(g)}</span>`)}`,
     options: shuffle((kanaOnly() ? g.quiz.optionsKana : g.quiz.options).map((html, j) => ({ html, ok: j === g.quiz.answer })), rand),
   }));
+  L.review.slice(0, 2).forEach((w, i) => qs.push(question(w, i, true)));
   return qs;
+}
+
+// Practice: match words to meanings (two boards of five), hear a word and pick it,
+// and build three sentences from the grammar examples and dialogue out of word tiles.
+function makePractice(L, seed) {
+  const rand = seeded(seed);
+  const g = L.grammar;
+  const sents = [
+    ...g.examples.map((s, i) => ({ s, tr: () => exTr(g, i) })),
+    ...g.dialogue.lines.map((s, i) => ({ s, tr: () => lineTr(g, i), who: s.who })),
+  ].filter(x => x.s.tiles?.length >= 3 && x.s.tiles.length <= 8);
+  const scramble = n => { let o; do o = shuffle([...Array(n).keys()], rand); while (n > 1 && o.every((v, i) => v === i)); return o; };
+  return {
+    pairs: [L.words.slice(0, 5), L.words.slice(5, 10)].filter(b => b.length > 1).map(b => ({ left: b, right: shuffle(b, rand) })),
+    listen: shuffle(L.words, rand).slice(0, 3).map(w => ({ w, options: shuffle([w, ...shuffle(L.words.filter(o => wordOf(o) !== wordOf(w)), rand).slice(0, 3)], rand) })),
+    build: shuffle(sents, rand).slice(0, 3).map(x => ({ ...x, order: scramble(x.s.tiles.length) })),
+  };
 }
 
 // ---------- progress ----------
@@ -343,11 +393,11 @@ function bestStreak() {
   return best;
 }
 function complete(L, result = {}) {
-  const first = !done[L.date], prev = done[L.date] || {};
+  const key = doneKey(L.T.level, L.idx), prev = done[key] || {}, first = !done[key];
   const better = result.score != null && (prev.score == null || result.score > prev.score || (result.score === prev.score && result.hints < prev.hints));
-  done[L.date] = { level: L.T.level, idx: L.idx, at: prev.at || today(), score: prev.score ?? null, total: prev.total ?? null, hints: prev.hints ?? 0, ...(better ? result : {}) };
+  done[key] = { at: prev.at || today(), score: prev.score ?? null, total: prev.total ?? null, hints: prev.hints ?? 0, ...(better ? result : {}) };
   save('done', done);
-  if (first) toast(tr('lessonComplete', L.number, L.date === today() ? streak() : 0));
+  if (first) toast(tr('lessonComplete', L.number, streak()));
 }
 
 // ---------- saved words & spaced repetition (SM-2, simplified) ----------
@@ -446,23 +496,26 @@ function playDialogue(btn) {
 function route() {
   const h = location.hash.replace(/^#\/?/, '');
   const [name, arg] = h.split('/');
-  if (name === 'day' && /^\d{4}-\d{2}-\d{2}$/.test(arg || '')) return { name: 'day', date: arg };
-  if (['history', 'saved', 'review', 'settings', 'kana'].includes(name)) return { name };
+  if (name === 'lesson' && /^\d+$/.test(arg || '')) return { name: 'lesson', n: Math.max(1, +arg) };
+  if (name === 'day' && /^\d{4}-\d{2}-\d{2}$/.test(arg || '')) return { name: 'day', date: arg };  // old links
+  if (name === 'history' || name === 'lessons') return { name: 'lessons' };
+  if (['saved', 'review', 'settings', 'kana'].includes(name)) return { name };
   return { name: 'today' };
 }
 let lastRoute = '';
 async function render() {
   const r = route();
+  if (r.name === 'day') { location.replace(`#/lesson/${diffDays(start, r.date) + 1}`); return; }
   const key = location.hash;
-  const navName = r.name === 'day' ? 'history' : r.name === 'review' ? 'saved' : r.name;
+  const navName = r.name === 'lesson' ? 'lessons' : r.name === 'review' ? 'saved' : r.name;
   document.querySelectorAll('[data-nav]').forEach(a => { a.classList.toggle('on', a.dataset.nav === navName); a.toggleAttribute('aria-current', a.dataset.nav === navName); });
   if (key !== lastRoute) { stopAudio(); stopKana(); window.scrollTo(0, 0); }
   cardsOnPage.clear();
   try {
     if (!welcomed && r.name === 'today') welcomePage();
-    else if (r.name === 'today') await lessonPage(today());
-    else if (r.name === 'day') await lessonPage(r.date);
-    else if (r.name === 'history') await historyPage();
+    else if (r.name === 'today') await lessonPage(todayIdx(), true);
+    else if (r.name === 'lesson') await lessonPage(r.n - 1, r.n - 1 === todayIdx());
+    else if (r.name === 'lessons') await lessonsPage();
     else if (r.name === 'saved') savedPage();
     else if (r.name === 'review') reviewPage();
     else if (r.name === 'settings') settingsPage();
@@ -495,41 +548,42 @@ function welcomePage() {
 let current = null;               // { L } for the lesson on screen
 const answers = {};               // quiz answers this session, by lesson key
 const hintsUsed = {};             // quiz hints opened this session, by lesson key
-const lkey = L => `${L.date}|${L.T.level}|${settings.lang}|${settings.kanji}`;  // options differ per language, so answers do too
+const prac = {};                  // practice progress this session, by lesson key
+const lkey = L => `${L.T.level}|${L.idx}|${settings.lang}|${settings.kanji}`;  // options differ per language, so answers do too
 const trLine = (text, fallback) => `<p class="en hideable">${esc(text)}${fallback && isTh() ? ` <span class="lang-tag" title="${esc(tr('enOnly'))}">EN</span>` : ''}</p>`;
+const secHead = (id, jp, label, extra = '') => `<div class="sec-head"><h2 id="${id}" lang="ja">${jp}</h2><span>${label}</span>${extra}</div>`;
 
-async function lessonPage(date) {
-  const t = today();
-  if (date > t) { location.hash = '#/'; return; }
-  const level = done[date]?.level || settings.level;
-  const T = await getTrack(level);
-  const L = lessonFor(T, date);
-  const isToday = date === t;
+async function lessonPage(idx, isToday = false) {
+  const T = await getTrack(settings.level);
+  const L = lessonFor(T, idx);
   if (!L) {
-    app.innerHTML = `${isToday ? '' : `<a class="back" href="#/history">${ICON.back} ${tr('history')}</a>`}<div class="empty"><span class="serif">まだ</span>${esc(tr('startsOn', fmtDate(start)))}</div>`;
+    app.innerHTML = `<a class="back" href="#/lessons">${ICON.back} ${tr('lessons')}</a><div class="empty"><span class="serif">まだ</span>${esc(tr('startsOn', fmtDate(start)))}</div>`;
     return;
   }
   current = { L };
   const g = L.grammar;
-  const [, m, d] = ymd(date);
-  const wd = parse(date).getDay();
   const n = dueCards().length;
-  const rec = done[date];
+  const rec = recOf(L);
   const round = L.vocabRound > 1 ? ` · ${tr('reviewRound', L.vocabRound)}` : '';
-
-  app.innerHTML = `
-    ${isToday ? '' : `<a class="back" href="#/history">${ICON.back} ${tr('history')}</a>`}
-    <section class="hero">
-      <div class="hero-date"><span class="serif" lang="ja">${m + 1}月${d}日</span><span class="wd" lang="ja">${WD_JA[wd]}</span></div>
-      <p class="hero-sub">${isToday ? `${tr('today')} · ` : ''}${esc(fmtDate(date))} · <b>${tr('lesson', L.number)}</b> · ${tr(level)} (${T.jlpt})${round}</p>
-      ${isToday ? `<div class="stats">
+  const sub = `${tr('chapter', L.chapter)} · ${tr(settings.level)} (${T.jlpt})${round} · ${tr('mins', L.minutes)}`;
+  let head;
+  if (isToday) {
+    const [, m, d] = ymd(today());
+    head = `<div class="hero-date"><span class="serif" lang="ja">${m + 1}月${d}日</span><span class="wd" lang="ja">${WD_JA[parse(today()).getDay()]}</span></div>
+      <p class="hero-sub">${tr('today')} · ${esc(fmtDate(today()))} · <b>${tr('lesson', L.number)}</b> · ${sub}</p>
+      <div class="stats">
         <span class="stat flame" title="${esc(tr('streakTitle'))}">${ICON.flame}<span>${tr('streak', streak())}</span></span>
         <span class="stat">${ICON.book}<span>${tr('lessonsDone', Object.keys(done).length)}</span></span>
         ${n ? `<a class="stat" href="#/review">${ICON.cards}<span>${tr('toReview', n)}</span></a>` : ''}
-        ${level === 'beginner' ? `<a class="stat" href="#/kana"><b class="kana-ic" lang="ja">あ</b><span>${tr('kPractice')}</span></a>` : ''}
-      </div>` : ''}
-      ${rec ? doneBanner(rec, date) : ''}
-    </section>
+        ${settings.level === 'beginner' ? `<a class="stat" href="#/kana"><b class="kana-ic" lang="ja">あ</b><span>${tr('kPractice')}</span></a>` : ''}
+      </div>`;
+  } else {
+    head = `<div class="hero-date"><span class="serif">${tr('lesson', L.number)}</span></div><p class="hero-sub">${sub}</p>`;
+  }
+
+  app.innerHTML = `
+    ${isToday ? '' : `<a class="back" href="#/lessons">${ICON.back} ${tr('lessons')}</a>`}
+    <section class="hero">${head}${rec ? doneBanner(rec) : ''}</section>
 
     <div class="toggles" role="group">
       ${kanaOnly() ? '' : `<button class="chip" data-toggle="furigana" aria-pressed="${settings.furigana}">${tr('furigana')}</button>`}
@@ -537,13 +591,19 @@ async function lessonPage(date) {
       <button class="chip" data-toggle="english" aria-pressed="${settings.english}" title="${esc(tr('translationTip'))}">${tr('translation')}</button>
     </div>
 
+    ${L.review.length ? `<section class="sec" aria-labelledby="h-warm">
+      ${secHead('h-warm', '復習', tr('warmup'))}
+      <p class="muted sec-tip">${tr('warmupTip')}</p>
+      <div class="warm">${L.review.map(w => `<button class="card wcard" data-flip="${esc(w.w)}"><b lang="ja">${esc(wordOf(w))}</b><span class="ro">${esc(w.ro)}</span><span class="wmean">${esc(short(meanOf(w)))}</span></button>`).join('')}</div>
+    </section>` : ''}
+
     <section class="sec" aria-labelledby="h-vocab">
-      <div class="sec-head"><h2 id="h-vocab" lang="ja">言葉</h2><span>${tr('vocabulary')}</span></div>
+      ${secHead('h-vocab', '言葉', `${tr('vocabulary')} · ${L.words.length}`)}
       <div class="vocab">${L.words.map(vocabCard).join('')}</div>
     </section>
 
     <section class="sec" aria-labelledby="h-gram">
-      <div class="sec-head"><h2 id="h-gram" lang="ja">文法</h2><span>${tr(L.grammarRound > 1 ? 'grammarReview' : 'grammar')}</span></div>
+      ${secHead('h-gram', '文法', tr(L.grammarRound > 1 ? 'grammarReview' : 'grammar'))}
       <article class="card gram">
         <p class="gram-pattern" lang="ja">${patternOf(g)}</p>
         <p class="gram-mean">${esc(G(g, 'meaning'))}</p>
@@ -559,7 +619,7 @@ async function lessonPage(date) {
     </section>
 
     <section class="sec" aria-labelledby="h-dlg">
-      <div class="sec-head"><h2 id="h-dlg" lang="ja">会話</h2><span>${tr('dialogue')}</span>${synth ? `<button class="btn ghost act" data-play-dialogue>${ICON.playAll} ${tr('playAll')}</button>` : ''}</div>
+      ${secHead('h-dlg', '会話', tr('dialogue'), synth ? `<button class="btn ghost act" data-play-dialogue>${ICON.playAll} ${tr('playAll')}</button>` : '')}
       <article class="card dlg">
         <p class="dlg-scene">${esc(G(g, 'scene'))}</p>
         ${g.dialogue.lines.map((l, i) => {
@@ -573,16 +633,22 @@ async function lessonPage(date) {
       </article>
     </section>
 
+    <section class="sec" aria-labelledby="h-prac">
+      ${secHead('h-prac', '練習', tr('practice'))}
+      <div id="practice" class="quiz"></div>
+    </section>
+
     <section class="sec" aria-labelledby="h-quiz">
-      <div class="sec-head"><h2 id="h-quiz" lang="ja">確認</h2><span>${tr('check')}</span></div>
+      ${secHead('h-quiz', '確認', `${tr('check')} · ${L.quiz.length}`)}
       <div id="quiz"></div>
     </section>
     <div id="finish"></div>`;
+  renderPractice();
   renderQuiz();
 }
 
-function doneBanner(rec, date) {
-  const when = rec.at !== date ? tr('completedOn', fmtDate(rec.at, { month: 'short', day: 'numeric' })) : tr('completed');
+function doneBanner(rec) {
+  const when = rec.at !== today() ? tr('completedOn', fmtDate(rec.at, { month: 'short', day: 'numeric' })) : tr('completed');
   const score = rec.score != null ? ` · ${tr('quizScore', rec.score, rec.total)}${rec.hints ? ` (${tr('withHints', rec.hints)})` : ''}` : '';
   return `<div class="done-banner">${ICON.check} ${esc(when + score)}</div>`;
 }
@@ -605,6 +671,87 @@ function vocabCard(w) {
   </article>`;
 }
 
+// ---------- practice ----------
+const pracState = L => prac[lkey(L)] ||= { board: 0, matchedL: new Set(), matchedR: new Set(), sel: null, slips: 0, listen: [], build: L.practice.build.map(() => ({ picked: [], result: null })) };
+
+function renderPractice() {
+  if (!current || !$('#practice')) return;
+  const { L } = current, P = L.practice, S = pracState(L);
+  const tileHtml = t => kanaOnly() ? t.k : t.h;
+  let html = '';
+
+  // matching
+  if (P.pairs.length) {
+    const finished = S.board >= P.pairs.length;
+    const b = P.pairs[Math.min(S.board, P.pairs.length - 1)];
+    const cell = (side, w, i) => {
+      const matched = (side === 'L' ? S.matchedL : S.matchedR).has(i);
+      const sel = S.sel?.side === side && S.sel.i === i;
+      return `<button class="mcell${matched ? ' right' : ''}${sel ? ' sel' : ''}" data-m="${side}:${i}"${matched ? ' disabled' : ''}${side === 'L' ? ' lang="ja"' : ''}>${esc(side === 'L' ? wordOf(w) : short(meanOf(w)))}</button>`;
+    };
+    html += `<div class="card q prac-match">
+      <div class="q-head"><span>${tr('pMatch')}</span><span>${finished ? `<span class="ok">${ICON.check.replace('<svg', '<svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4"')}</span>` : `${S.board + 1}/${P.pairs.length}`}</span></div>
+      ${finished ? `<p class="prac-done">${esc(tr('pMatchDone', S.slips))}</p><button class="btn" data-mreset>${tr('pAgain')}</button>`
+        : `<div class="match"><div class="mcol">${b.left.map((w, i) => cell('L', w, i)).join('')}</div><div class="mcol">${b.right.map((w, i) => cell('R', w, i)).join('')}</div></div>`}
+    </div>`;
+  }
+
+  // listening
+  if (synth && P.listen.length) {
+    html += `<div class="card q"><div class="q-head"><span>${tr('pListen')}</span><span>${S.listen.filter(x => x != null).length}/${P.listen.length}</span></div>
+      ${P.listen.map((it, i) => {
+        const pick = S.listen[i];
+        return `<div class="lrow"><button class="icon-btn lplay" data-say="${esc(it.w.w)}" aria-label="${esc(tr('listen'))}">${ICON.play}</button>
+          <div class="lopts">${it.options.map((o, j) => {
+            const cls = pick == null ? '' : o === it.w ? ' right' : j === pick ? ' wrong' : ' dim';
+            return `<button class="opt jpo${cls}" data-lpick="${i}:${j}"${pick != null ? ' disabled' : ''} lang="ja">${esc(wordOf(o))}</button>`;
+          }).join('')}</div></div>`;
+      }).join('')}</div>`;
+  }
+
+  // sentence building
+  P.build.forEach((b, j) => {
+    const st = S.build[j], tiles = b.s.tiles;
+    const pool = b.order.filter(t => !st.picked.includes(t));
+    html += `<div class="card q build${st.result ? ` ${st.result}` : ''}">
+      <div class="q-head"><span>${tr('pBuild')} · ${j + 1}/${P.build.length}</span>${st.result === 'right' ? `<span class="ok">${tr('correct')}</span>` : st.result === 'wrong' ? `<span class="no">${tr('notQuite')}</span>` : ''}</div>
+      <p class="q-prompt">${esc(b.tr())}</p>
+      <div class="bline" lang="ja">${st.picked.map((t, k) => `<button class="tile" data-bt="${j}:${k}"${st.result ? ' disabled' : ''}>${tileHtml(tiles[t])}</button>`).join('') || `<span class="muted btip">${tr('pBuildTip')}</span>`}</div>
+      ${st.result ? `${st.result === 'wrong' ? `<p class="banswer"><span>${tr('pAnswer')}:</span> <span lang="ja">${jpOf(b.s)}</span></p>` : ''}
+          <p class="bacts">${sayBtn(b.s.text, b.who || '')}${st.result === 'wrong' ? `<button class="btn" data-breset="${j}">${tr('pRetry')}</button>` : ''}</p>`
+        : `<div class="bpool" lang="ja">${pool.map(t => `<button class="tile" data-bp="${j}:${t}">${tileHtml(tiles[t])}</button>`).join('')}</div>`}
+    </div>`;
+  });
+  $('#practice').innerHTML = html;
+}
+
+function matchTap(side, i) {
+  const { L } = current, S = pracState(L), b = L.practice.pairs[S.board];
+  if (!S.sel || S.sel.side === side) { S.sel = { side, i }; return renderPractice(); }
+  const li = side === 'L' ? i : S.sel.i, ri = side === 'R' ? i : S.sel.i;
+  S.sel = null;
+  if (short(meanOf(b.left[li])) === short(meanOf(b.right[ri]))) {
+    S.matchedL.add(li); S.matchedR.add(ri);
+    say(b.left[li].w);
+    if (S.matchedL.size === b.left.length) setTimeout(() => { S.board++; S.matchedL = new Set(); S.matchedR = new Set(); renderPractice(); }, 500);
+    return renderPractice();
+  }
+  S.slips++;
+  renderPractice();
+  [`[data-m="L:${li}"]`, `[data-m="R:${ri}"]`].forEach(s => $(s)?.classList.add('wrong'));
+}
+function buildTap(j, tile, remove) {
+  const { L } = current, S = pracState(L), st = S.build[j], b = L.practice.build[j];
+  if (st.result) return;
+  if (remove) st.picked.splice(tile, 1); else st.picked.push(tile);
+  if (st.picked.length === b.s.tiles.length) {
+    const got = st.picked.map(t => b.s.tiles[t].k).join(''), want = b.s.tiles.map(t => t.k).join('');
+    st.result = got === want ? 'right' : 'wrong';
+    if (st.result === 'right') say(b.s.text, { who: b.who });
+  }
+  renderPractice();
+}
+
 function renderQuiz() {
   if (!current) return;
   const { L } = current;
@@ -614,7 +761,7 @@ function renderQuiz() {
   const answered = picks.filter(p => p != null).length;
   const score = L.quiz.reduce((s, q, i) => s + (picks[i] != null && q.options[picks[i]].ok ? 1 : 0), 0);
   const nHints = hints.filter(Boolean).length;
-  const rec = done[L.date];
+  const rec = recOf(L);
 
   $('#quiz').innerHTML = `<div class="quiz">
     ${L.quiz.map((q, i) => questionHtml(q, i, picks[i], hints[i])).join('')}
@@ -627,8 +774,10 @@ function renderQuiz() {
   </div>`;
 
   const due = dueCards().length;
+  const next = `<a class="btn${rec ? ' primary' : ''}" href="#/lesson/${L.number + 1}">${tr('nextLesson', L.number + 1)}</a>`;
   $('#finish').innerHTML = rec
-    ? `<div class="card finish"><span class="serif" lang="ja">おつかれさま</span><p>${tr(L.date === today() ? 'doneToday' : 'doneLesson')}</p>${due ? `<a class="btn primary" href="#/review">${tr('reviewN', due)}</a>` : `<a class="btn" href="#/history">${tr('browsePast')}</a>`}</div>`
+    ? `<div class="card finish"><span class="serif" lang="ja">おつかれさま</span><p>${tr(L.idx === todayIdx() ? 'doneToday' : 'doneLesson')}</p>
+        <p class="finish-btns">${next}${due ? `<a class="btn" href="#/review">${tr('reviewN', due)}</a>` : ''}</p></div>`
     : `<div class="card finish"><p>${tr('finishNoQuiz')}</p><button class="btn primary" data-complete>${ICON.check.replace('<svg', '<svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"')} ${tr('markComplete')}</button></div>`;
 }
 
@@ -651,7 +800,8 @@ function questionHtml(q, i, pick, hinted) {
     ? (q.options[pick].ok ? `<span class="ok">${tr('correct')}</span>` : `<span class="no">${tr('notQuite')}</span>`)
     : hinted ? '' : `<button class="hint-btn" data-hint="${i}">${ICON.bulb} ${tr('hint')}</button>`;
   const hintBox = hinted && !answered ? `<div class="hint" role="note">${ICON.bulb}<div>${q.hint}<small>${esc(tr('hintCut'))}</small></div></div>` : '';
-  return `<div class="card q"><div class="q-head"><span>${i + 1} · ${tr(q.type === 'grammar' ? 'grammar' : 'vocabulary')}</span>${status}</div>${body}${hintBox}<div class="opts">${opts}</div></div>`;
+  const kind = q.type === 'grammar' ? tr('grammar') : q.review ? tr('reviewLbl') : tr('vocabulary');
+  return `<div class="card q"><div class="q-head"><span>${i + 1} · ${kind}</span>${status}</div>${body}${hintBox}<div class="opts">${opts}</div></div>`;
 }
 
 function answer(i, j) {
@@ -676,19 +826,19 @@ function refreshBanner(L) {
   const hero = $('.hero');
   if (!hero) return;
   hero.querySelector('.done-banner')?.remove();
-  hero.insertAdjacentHTML('beforeend', doneBanner(done[L.date], L.date));
+  hero.insertAdjacentHTML('beforeend', doneBanner(recOf(L)));
   const s = hero.querySelector('.stat.flame span'); if (s) s.innerHTML = tr('streak', streak());
   const b = hero.querySelectorAll('.stat > span')[1]; if (b) b.innerHTML = tr('lessonsDone', Object.keys(done).length);
 }
 
-// ---------- history ----------
-let histLimit = 60;
-async function historyPage() {
-  const t = today();
-  const total = diffDays(start, t) + 1;
-  const dates = Array.from({ length: Math.min(total, histLimit) }, (_, i) => addDays(t, -i));
-  const levels = new Set(dates.map(d => done[d]?.level || settings.level));
-  const T = Object.fromEntries(await Promise.all([...levels].map(async l => [l, await getTrack(l)])));
+// ---------- lessons & chapters ----------
+// Every lesson of the level, five to a chapter (หน่วย); any lesson can be opened.
+async function lessonsPage() {
+  const T = await getTrack(settings.level);
+  const t = today(), ti = todayIdx(), tiRound = ti % T.nLessons;
+  const isDone = i => !!done[doneKey(T.level, i)];
+  const doneHere = [...Array(T.nLessons).keys()].filter(isDone).length;
+  const next = [...Array(T.nLessons).keys()].find(i => !isDone(i));
 
   // last five weeks, Sunday first
   const startCal = addDays(t, -(28 + parse(t).getDay()));
@@ -696,26 +846,36 @@ async function historyPage() {
   const cal = Array.from({ length: 35 }, (_, i) => addDays(startCal, i)).map(d =>
     `<span class="${d > t ? 'out' : ''}${days.has(d) ? ' done' : ''}${d === t ? ' today' : ''}" title="${esc(fmtDate(d, { month: 'short', day: 'numeric' }))}"></span>`).join('');
 
-  let html = `<section class="page-head"><h1 lang="ja">履歴</h1><p>${esc(tr('histSub', Object.keys(done).length, bestStreak()))}</p></section>
-    <div class="card cal"><div class="cal-head"><span>${tr('lastWeeks')}</span><span>${tr('streakShort', streak())}</span></div><div class="cal-grid">${cal}</div></div>`;
-  let month = '';
-  html += dates.map(d => {
-    const L = lessonFor(T[done[d]?.level || settings.level], d);
-    if (!L) return '';
-    const mo = fmtDate(d, { month: 'long', year: 'numeric' });
-    const head = mo !== month ? `${month ? '</ul>' : ''}<h2 class="month">${esc(mo)}</h2><ul class="hist">` : '';
-    month = mo;
-    const rec = done[d];
+  const chapters = Math.ceil(T.nLessons / CHAPTER);
+  const row = i => {
+    const L = { words: wordsAt(T, i), grammar: T.grammar[i % T.grammar.length] };
+    const rec = done[doneKey(T.level, i)];
     const status = rec ? `<span class="hstat ok">${rec.score != null ? `${rec.score}/${rec.total}` : ''}${ICON.check}</span>`
-      : `<span class="hstat">${tr(d === t ? 'today' : 'notDone')}</span>`;
-    const [, , day] = ymd(d);
-    return `${head}<li><a href="${d === t ? '#/' : `#/day/${d}`}">
-      <span class="hd"><b>${day}</b><small>${esc(fmtDate(d, { weekday: 'short' }))}</small></span>
+      : i === tiRound ? `<span class="hstat today-tag">${tr('today')}</span>` : '';
+    return `<li><a href="#/lesson/${i + 1}"${i === tiRound ? ' class="is-today"' : ''}>
+      <span class="hd"><b>${i + 1}</b></span>
       <div class="hmain"><div class="t"><span lang="ja">${patternOf(L.grammar)}</span> <span class="muted">${esc(G(L.grammar, 'meaning'))}</span></div><div class="w" lang="ja">${L.words.map(w => esc(wordOf(w))).join('・')}</div></div>
       ${status}</a></li>`;
-  }).join('') + (month ? '</ul>' : '');
-  if (total > histLimit) html += `<p style="text-align:center;margin-top:20px"><button class="btn" data-more>${tr('earlier')}</button></p>`;
-  app.innerHTML = html;
+  };
+  const chapter = c => {
+    const ids = [...Array(CHAPTER).keys()].map(k => c * CHAPTER + k).filter(i => i < T.nLessons);
+    const nDone = ids.filter(isDone).length;
+    const patterns = [...new Set(ids.map(i => patternOf(T.grammar[i % T.grammar.length])))];
+    const open = ids.includes(tiRound) || (next != null && ids.includes(next));
+    return `<details class="chap card"${open ? ' open' : ''}>
+      <summary><span class="cnum">${tr('chapter', c + 1)}</span><span class="cprog${nDone === ids.length ? ' full' : ''}">${nDone}/${ids.length}</span>
+        <span class="ctitle" lang="ja">${patterns.join(' · ')}</span><i class="cbar"><b style="width:${nDone / ids.length * 100}%"></b></i></summary>
+      <ul class="hist">${ids.map(row).join('')}</ul>
+    </details>`;
+  };
+
+  app.innerHTML = `<section class="page-head"><h1 lang="ja">目次</h1><p>${esc(tr('lessonsSub', doneHere, T.nLessons, bestStreak()))}</p></section>
+    <div class="card cal"><div class="cal-head"><span>${tr('lastWeeks')}</span><span>${tr('streakShort', streak())}</span></div><div class="cal-grid">${cal}</div></div>
+    <div class="jump-row">
+      <a class="btn primary" href="#/">${tr('todayLesson', ti + 1)}</a>
+      ${next != null && next !== tiRound ? `<a class="btn" href="#/lesson/${next + 1}">${tr('continueAt', next + 1)}</a>` : ''}
+    </div>
+    <div class="chapters">${[...Array(chapters).keys()].map(chapter).join('')}</div>`;
 }
 
 // ---------- saved ----------
@@ -1031,7 +1191,13 @@ document.addEventListener('click', e => {
   if (d.complete != null) { complete(current.L); renderQuiz(); refreshBanner(current.L); return; }
   if (d.retake != null) { answers[lkey(current.L)] = []; hintsUsed[lkey(current.L)] = []; renderQuiz(); $('#h-quiz').scrollIntoView({ behavior: 'smooth' }); return; }
   if (d.playDialogue != null) return playDialogue(t);
-  if (d.more != null) { histLimit += 120; return historyPage(); }
+  if (d.flip != null) { t.classList.toggle('open'); if (t.classList.contains('open')) say(d.flip); return; }
+  if (d.m) { const [side, i] = d.m.split(':'); return matchTap(side, +i); }
+  if (d.mreset != null) { const S = pracState(current.L); Object.assign(S, { board: 0, matchedL: new Set(), matchedR: new Set(), sel: null, slips: 0 }); return renderPractice(); }
+  if (d.lpick) { const [i, j] = d.lpick.split(':').map(Number); pracState(current.L).listen[i] = j; return renderPractice(); }
+  if (d.bp) { const [j, k] = d.bp.split(':').map(Number); return buildTap(j, k, false); }
+  if (d.bt) { const [j, k] = d.bt.split(':').map(Number); return buildTap(j, k, true); }
+  if (d.breset != null) { pracState(current.L).build[+d.breset] = { picked: [], result: null }; return renderPractice(); }
   if (d.filter) { savedFilter = d.filter; return savedPage(); }
   if (d.show != null) { rv.shown = true; return reviewPage(); }
   if (d.grade) return grade(+d.grade);

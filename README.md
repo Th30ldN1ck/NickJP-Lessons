@@ -2,11 +2,15 @@
 
 A calm, minimalist web app that serves a new Japanese lesson every day. No sign-up, no build step: plain HTML/CSS/JS.
 
-Each day's lesson has:
-- **言葉 Vocabulary**: 5 JLPT words with kana, romaji, meaning, part of speech and a real example sentence
-- **文法 Grammar**: one grammar point with a short explanation, its form and 3 examples (furigana + romaji)
+Each day's lesson takes about 15 minutes:
+- **復習 Warm-up**: five words from the last few lessons as tap-to-check cards
+- **言葉 Vocabulary**: 10 JLPT words with reading, romaji, meaning, part of speech and an example sentence
+- **文法 Grammar**: one grammar point with a short explanation, its form and 3 examples
 - **会話 Dialogue**: a 4-line conversation using that grammar, with "Play all" audio
-- **確認 Check**: a 6-question quiz (meanings, readings, words, fill-in-the-blank grammar)
+- **練習 Practice**: match words to meanings (two boards of five), hear a word and pick it, build three sentences from word tiles
+- **確認 Check**: a 13-question quiz (10 new words, the grammar point, 2 review words), with hints
+
+**Chapters.** Lessons come five to a chapter (หน่วย). The Lessons tab lists every chapter with its grammar points and progress; any lesson can be opened (`#/lesson/N`), and today's lesson and the next unfinished one are one tap away.
 
 **Thai or English.** The first visit asks for the learning language and level; `?lang=th` in a link starts in Thai. In Thai, word meanings come from the Thai Jitendex, grammar explanations, examples, dialogues and quiz prompts from `scripts/grammar.th.mjs`; word examples come from TALPCo's textbook sentences where one uses the word (82% of N5 words), and the rest show their English translation, marked EN.
 
@@ -28,7 +32,7 @@ Any static host works (Vercel, Netlify, GitHub Pages): deploy the folder as-is. 
 
 ## How the daily lesson is picked
 
-The first visit sets `start`. Lesson N is shown N−1 days later, worked out from the device's local date, so it changes at midnight with no input. Words advance 5 a day through the level's list (N5: 682 words ≈ 137 days; Intermediate: 2,440 words ≈ 490 days) and then repeat as review rounds. Grammar cycles through the level's 30 points. Quiz questions are shuffled with a seed made from the date, so a lesson looks the same every time it's opened. Settings → "Today is lesson N" lets learners skip ahead.
+The first visit sets `start`. Today's lesson is lesson N, N−1 days later, worked out from the device's local date, so it changes at midnight with no input. Words advance 10 a lesson through the level's list (N5: 682 words = 69 lessons in 14 chapters; Intermediate: 2,440 words = 245 lessons) and then repeat as review rounds. Progress is stored per lesson (`level:index`), so lessons done ahead from the Lessons tab count too. Grammar cycles through the level's 30 points. Quiz questions are shuffled with a seed made from the date, so a lesson looks the same every time it's opened. Settings → "Today is lesson N" lets learners skip ahead.
 
 Progress is stored in `localStorage` (`mainichi.*`) on the device.
 

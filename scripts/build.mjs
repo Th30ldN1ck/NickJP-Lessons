@@ -326,6 +326,8 @@ function sentence(src) {
   const toks = src.trim().split(/\s+/);
   const html = toks.map(ruby).join('');
   const kana = esc(toks.map(t => t.replace(RUBY, '$2')).join(''));
+  // word tiles for the "build the sentence" exercise (punctuation dropped)
+  const tiles = toks.map(t => t.replace(/[、。？！…「」]/g, '')).filter(t => t && t !== '＿').map(t => ({ h: ruby(t), k: esc(t.replace(RUBY, '$2')) }));
   const text = toks.map(t => t.replace(RUBY, '$1')).join('');
   let ro = toks.map(t => {
     const kana = t.replace(RUBY, '$2');
@@ -336,7 +338,7 @@ function sentence(src) {
     .replace(/\s+([,.?!])/g, '$1').replace(/([,.?!])(?=[^\s,.?!"])/g, '$1 ')
     .replace(/\s+/g, ' ').trim()
     .replace(/(^|[.?!]\s+)([a-z])/g, (m, a, b) => a + b.toUpperCase());
-  return { html, kana, text, ro };
+  return { html, kana, text, ro, tiles };
 }
 
 // Thai for each grammar point lives in grammar.th.mjs under the same id, line for line.

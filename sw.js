@@ -1,6 +1,6 @@
 // Offline support: network first (so new lessons and app updates arrive), cached copy when offline.
-const CACHE = 'mainichi-v6';
-const CORE = ['./', 'index.html', 'styles.css?v=4', 'app.js?v=5', 'data/grammar.json', 'data/vocab-n5.json', 'icon.svg', 'manifest.webmanifest'];
+const CACHE = 'mainichi-v7';
+const CORE = ['./', 'index.html', 'styles.css?v=5', 'app.js?v=6', 'data/grammar.json', 'data/vocab-n5.json', 'icon.svg', 'manifest.webmanifest'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).then(() => self.skipWaiting()));
